@@ -42,7 +42,7 @@ export async function download(
  * so a failed or interrupted download does not replace an existing file.
  */
 export async function writeStreamToFile(stream: NodeJS.ReadableStream, filePath: string) {
-  const tmpPath = `${filePath}.${process.pid}.tmp`;
+  const tmpPath = `${filePath}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp`;
   try {
     await pipeline(stream, createWriteStream(tmpPath));
     await rename(tmpPath, filePath);
