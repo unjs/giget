@@ -2,7 +2,8 @@ import { spawn } from "node:child_process";
 import { mkdtemp, rm as rmAsync, mkdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { PassThrough } from "node:stream";
+import { Readable } from "node:stream";
+import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 import { resolve } from "pathe";
 import type { TemplateProvider, TarOutput } from "./types.ts";
 import { debug } from "./_utils.ts";
@@ -192,8 +193,8 @@ async function _cloneAndTar(parsed: ParsedGitURI, token?: string): Promise<TarOu
       },
       ["."],
     );
-    // Pipe through PassThrough to get a proper Readable stream
-    const stream = pack.pipe(new PassThrough());
+    // Convert the web ReadableStream from tar into a Node.js Readable stream
+    const stream = Readable.fromWeb(pack as NodeReadableStream<Uint8Array>);
     // Clean up tmpDir once the stream is fully consumed, errors, or is destroyed
     let cleaned = false;
     const cleanup = () => {
