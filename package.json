@@ -23,6 +23,7 @@
     "lint": "oxlint . && oxfmt --check src test",
     "lint:fix": "oxlint . --fix && oxfmt src test",
     "play": "pnpm giget --force-clean --verbose unjs .tmp/clone",
+    "prepack": "pnpm build",
     "release": "pnpm test && pnpm build && changelogen --release && npm publish && git push --follow-tags",
     "test": "pnpm lint && pnpm test:types && vitest run --coverage",
     "test:types": "tsc --noEmit"
