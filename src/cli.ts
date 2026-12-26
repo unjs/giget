@@ -27,6 +27,11 @@ const mainCommand = defineCommand({
       description:
         "Custom Authorization token to use for downloading template. (Can be overridden with `GIGET_AUTH` environment variable)",
     },
+    registry: {
+      type: "string",
+      description:
+        "URL to a custom registry. Use `--no-registry` to disable registry lookup. (Can be overridden with `GIGET_REGISTRY` environment variable)",
+    },
     cwd: {
       type: "string",
       description: "Set current working directory to resolve dirs relative to it",
@@ -80,6 +85,9 @@ const mainCommand = defineCommand({
     try {
       r = await downloadTemplate(args.template, {
         dir: args.dir,
+        cwd: args.cwd,
+        // `--no-registry` is parsed as `false`
+        registry: args.registry,
         force: args.force,
         forceClean: args.forceClean,
         offline: args.offline,
