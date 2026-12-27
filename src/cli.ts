@@ -31,6 +31,15 @@ const mainCommand = defineCommand({
       type: "string",
       description: "Set current working directory to resolve dirs relative to it",
     },
+    registry: {
+      type: "string",
+      description:
+        "URL to a custom registry. (Can be overridden with `GIGET_REGISTRY` environment variable)",
+    },
+    "no-registry": {
+      type: "boolean",
+      description: "Disable registry lookup and functionality",
+    },
     force: {
       type: "boolean",
       description: "Clone to existing directory even if exists",
@@ -85,6 +94,8 @@ const mainCommand = defineCommand({
         offline: args.offline,
         preferOffline: args.preferOffline,
         auth: args.auth,
+        cwd: args.cwd,
+        registry: args["no-registry"] ? false : args.registry,
         install: args.install,
         ignore: ignore.length > 0 ? ignore : undefined,
       });
