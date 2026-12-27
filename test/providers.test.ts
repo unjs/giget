@@ -79,6 +79,21 @@ describe("gitlab provider", () => {
     expect(deep.name).not.toBe(plain.name);
   });
 
+  it("bounds the subgroup cache name to the filesystem component limit", () => {
+    const longPath = `group/${"subgroup/name-".repeat(30)}project`;
+    const result = gitlab(longPath, opts) as TemplateInfo;
+    // The flattened cache name is a single filesystem component: it has to
+    // stay within the common 255-character component limit.
+    expect(result.name.length).toBeLessThanOrEqual(255);
+    expect(result.name).toMatch(/[0-9a-f]{8}$/);
+    // The readable extraction target keeps the full dashed repo path.
+    expect(result.defaultDir).toBe(longPath.replaceAll("/", "-"));
+    // Two long paths sharing the truncated prefix stay disambiguated.
+    const sibling = gitlab(longPath.replace(/project$/, "other"), opts) as TemplateInfo;
+    expect(sibling.name).not.toBe(result.name);
+    expect(sibling.name.length).toBeLessThanOrEqual(255);
+  });
+
   it("deeply nested subgroup", () => {
     const result = gitlab("group/sub1/sub2/project#develop", opts) as TemplateInfo;
     expect(result.tar).toBe("https://gitlab.com/group/sub1/sub2/project/-/archive/develop.tar.gz");

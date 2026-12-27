@@ -113,10 +113,17 @@ export const gitlab: TemplateProvider = (input, options) => {
   // as the `http` provider) and keep plain `group/project` names unchanged.
   // `defaultDir` keeps the readable dashed form for CLI extraction.
   const repoName = parsed.repo.replaceAll("/", "-");
+  // The flattened cache name is a single filesystem component, while the old
+  // slash-containing names nested through directories. Bound the readable
+  // prefix so the complete component (prefix + `-` + 8 digest chars) stays
+  // within the common 255-character component limit; the digest still
+  // disambiguates names that only differ past the truncation point.
+  const repoDigest = _digest(parsed.repo);
+  const cacheNameLimit = 255 - repoDigest.length - 1;
   return {
     name:
       (parsed.repo.match(/\//g)?.length ?? 0) > 1
-        ? `${repoName}-${_digest(parsed.repo)}`
+        ? `${repoName.slice(0, cacheNameLimit)}-${repoDigest}`
         : repoName,
     version: parsed.ref,
     subdir: parsed.subdir,
