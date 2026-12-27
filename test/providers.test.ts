@@ -45,6 +45,8 @@ describe("gitlab provider", () => {
     expect(result.tar).toBe("https://gitlab.com/org/repo/-/archive/main.tar.gz");
     expect(result.url).toBe("https://gitlab.com/org/repo/tree/main/");
     expect(result.subdir).toBe("/");
+    expect(result.name).toBe("org-repo");
+    expect(result.defaultDir).toBe("org-repo");
   });
 
   it("repo with ref", () => {
@@ -58,6 +60,23 @@ describe("gitlab provider", () => {
     expect(result.tar).toBe("https://gitlab.com/group/subgroup/project/-/archive/main.tar.gz");
     expect(result.url).toBe("https://gitlab.com/group/subgroup/project/tree/main/");
     expect(result.subdir).toBe("/");
+    // `downloadTemplate` sanitizes the name into the cache directory, so a
+    // subgroup path must not collide with a dashed repo and must survive the
+    // `[^\da-z-]` sanitization unchanged.
+    expect(result.name).toMatch(/^group-subgroup-project-[0-9a-f]{8}$/);
+    expect(result.defaultDir).toBe("group-subgroup-project");
+    const dashed = gitlab("group/subgroup-project", opts) as TemplateInfo;
+    expect(dashed.name).toBe("group-subgroup-project");
+    expect(result.name).not.toBe(dashed.name);
+  });
+
+  it("subgroup name is stable across refs and deeper nesting", () => {
+    const plain = gitlab("group/subgroup/project", opts) as TemplateInfo;
+    const withRef = gitlab("group/subgroup/project#v1.0", opts) as TemplateInfo;
+    expect(withRef.name).toBe(plain.name);
+    const deep = gitlab("group/sub1/sub2/project", opts) as TemplateInfo;
+    expect(deep.name).toMatch(/^group-sub1-sub2-project-[0-9a-f]{8}$/);
+    expect(deep.name).not.toBe(plain.name);
   });
 
   it("deeply nested subgroup", () => {
