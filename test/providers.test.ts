@@ -45,6 +45,8 @@ describe("gitlab provider", () => {
     expect(result.tar).toBe("https://gitlab.com/org/repo/-/archive/main.tar.gz");
     expect(result.url).toBe("https://gitlab.com/org/repo/tree/main/");
     expect(result.subdir).toBe("/");
+    expect(result.name).toBe("org-repo");
+    expect(result.defaultDir).toBe("org-repo");
   });
 
   it("repo with ref", () => {
@@ -58,6 +60,38 @@ describe("gitlab provider", () => {
     expect(result.tar).toBe("https://gitlab.com/group/subgroup/project/-/archive/main.tar.gz");
     expect(result.url).toBe("https://gitlab.com/group/subgroup/project/tree/main/");
     expect(result.subdir).toBe("/");
+    // `downloadTemplate` sanitizes the name into the cache directory, so a
+    // subgroup path must not collide with a dashed repo and must survive the
+    // `[^\da-z-]` sanitization unchanged.
+    expect(result.name).toMatch(/^group-subgroup-project-[0-9a-f]{8}$/);
+    expect(result.defaultDir).toBe("group-subgroup-project");
+    const dashed = gitlab("group/subgroup-project", opts) as TemplateInfo;
+    expect(dashed.name).toBe("group-subgroup-project");
+    expect(result.name).not.toBe(dashed.name);
+  });
+
+  it("subgroup name is stable across refs and deeper nesting", () => {
+    const plain = gitlab("group/subgroup/project", opts) as TemplateInfo;
+    const withRef = gitlab("group/subgroup/project#v1.0", opts) as TemplateInfo;
+    expect(withRef.name).toBe(plain.name);
+    const deep = gitlab("group/sub1/sub2/project", opts) as TemplateInfo;
+    expect(deep.name).toMatch(/^group-sub1-sub2-project-[0-9a-f]{8}$/);
+    expect(deep.name).not.toBe(plain.name);
+  });
+
+  it("bounds the subgroup cache name to the filesystem component limit", () => {
+    const longPath = `group/${"subgroup/name-".repeat(30)}project`;
+    const result = gitlab(longPath, opts) as TemplateInfo;
+    // The flattened cache name is a single filesystem component: it has to
+    // stay within the common 255-character component limit.
+    expect(result.name.length).toBeLessThanOrEqual(255);
+    expect(result.name).toMatch(/[0-9a-f]{8}$/);
+    // The readable extraction target keeps the full dashed repo path.
+    expect(result.defaultDir).toBe(longPath.replaceAll("/", "-"));
+    // Two long paths sharing the truncated prefix stay disambiguated.
+    const sibling = gitlab(longPath.replace(/project$/, "other"), opts) as TemplateInfo;
+    expect(sibling.name).not.toBe(result.name);
+    expect(sibling.name.length).toBeLessThanOrEqual(255);
   });
 
   it("deeply nested subgroup", () => {

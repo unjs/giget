@@ -5,11 +5,12 @@ import { debug, parseGitURI, sendFetch } from "./_utils.ts";
 import { git } from "./git.ts";
 
 // The name is used as the cache directory for the downloaded tarball, so it has
-// to distinguish two URLs that share a basename (e.g. `a.com/x/tpl.tar.gz` and
-// `b.com/y/tpl.tar.gz`). Hex digits survive the `[^\da-z-]` sanitization applied
-// to `name` in `downloadTemplate`.
-function _urlDigest(url: string): string {
-  return createHash("sha256").update(url).digest("hex").slice(0, 8);
+// to distinguish two inputs that share a dashed form (e.g. same-basenames URLs
+// for `http`, or `group/subgroup/project` vs `group/subgroup-project` for
+// `gitlab`). Hex digits survive the `[^\da-z-]` sanitization applied to `name`
+// in `downloadTemplate`.
+function _digest(value: string): string {
+  return createHash("sha256").update(value).digest("hex").slice(0, 8);
 }
 
 export const http: TemplateProvider = async (input, options) => {
@@ -41,7 +42,7 @@ export const http: TemplateProvider = async (input, options) => {
   }
 
   return {
-    name: `${name}-${_urlDigest(url.href)}`,
+    name: `${name}-${_digest(url.href)}`,
     version: "",
     subdir: "",
     tar: url.href,
@@ -103,10 +104,30 @@ export const github: TemplateProvider = (input, options) => {
 export const gitlab: TemplateProvider = (input, options) => {
   const parsed = parseGitURI(input, { expandRepo: true });
   const gitlab = process.env.GIGET_GITLAB_URL || "https://gitlab.com";
+  // Replacing only the first `/` left subgroup names such as
+  // `group-subgroup/project`, which `downloadTemplate` sanitizes to the same
+  // cache directory as the dashed repo `group/subgroup-project`. Two different
+  // projects would then share one tarball path, so `offline` and
+  // `preferOffline` runs extract one project's tarball for the other.
+  // Disambiguate subgroup paths with a digest of the repo path (same approach
+  // as the `http` provider) and keep plain `group/project` names unchanged.
+  // `defaultDir` keeps the readable dashed form for CLI extraction.
+  const repoName = parsed.repo.replaceAll("/", "-");
+  // The flattened cache name is a single filesystem component, while the old
+  // slash-containing names nested through directories. Bound the readable
+  // prefix so the complete component (prefix + `-` + 8 digest chars) stays
+  // within the common 255-character component limit; the digest still
+  // disambiguates names that only differ past the truncation point.
+  const repoDigest = _digest(parsed.repo);
+  const cacheNameLimit = 255 - repoDigest.length - 1;
   return {
-    name: parsed.repo.replace("/", "-"),
+    name:
+      (parsed.repo.match(/\//g)?.length ?? 0) > 1
+        ? `${repoName.slice(0, cacheNameLimit)}-${repoDigest}`
+        : repoName,
     version: parsed.ref,
     subdir: parsed.subdir,
+    defaultDir: repoName,
     headers: {
       authorization: options.auth ? `Bearer ${options.auth}` : undefined,
       // https://gitlab.com/gitlab-org/gitlab/-/commit/50c11f278d18fe1f3fb12eb595067216bb58ade2
