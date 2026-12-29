@@ -28,7 +28,13 @@ describe("interrupted download", () => {
     tarball = Buffer.concat(chunks);
 
     server = createServer((req, res) => {
-      res.setHeader("etag", etag);
+      if (req.url === "/no-head" && req.method === "HEAD") {
+        res.destroy();
+        return;
+      }
+      if (etag) {
+        res.setHeader("etag", etag);
+      }
       res.setHeader("content-type", "application/gzip");
       res.setHeader("content-length", tarball.length);
       if (req.method === "HEAD") {
@@ -49,6 +55,36 @@ describe("interrupted download", () => {
   afterAll(async () => {
     server?.close();
     await rm(tmpDir, { recursive: true, force: true });
+  });
+
+  it("refreshes untagged cache entries when HEAD fails", async () => {
+    interrupt = false;
+    etag = "v2";
+    const filePath = resolve(tmpDir, "untagged.tar.gz");
+    await writeFile(filePath, "old");
+    await download(new URL("/no-head", url).href, filePath);
+    expect(await readFile(filePath)).toEqual(tarball);
+    expect(JSON.parse(await readFile(filePath + ".json", "utf8"))).toEqual({ etag: "v2" });
+  });
+
+  it("drops the previous validator when a replacement has no ETag", async () => {
+    interrupt = false;
+    const filePath = resolve(tmpDir, "changed.tar.gz");
+    etag = "v1";
+    await download(url, filePath);
+    etag = "";
+    await download(url, filePath);
+    expect(JSON.parse(await readFile(filePath + ".json", "utf8"))).not.toHaveProperty("etag");
+  });
+
+  it("skips GET when HEAD confirms the cached ETag", async () => {
+    interrupt = false;
+    etag = "v1";
+    const filePath = resolve(tmpDir, "fresh.tar.gz");
+    await download(url, filePath);
+    interrupt = true;
+    await download(url, filePath);
+    expect(await readFile(filePath)).toEqual(tarball);
   });
 
   it("keeps the cached file when the download fails mid-stream", async () => {
