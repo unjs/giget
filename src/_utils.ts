@@ -19,12 +19,9 @@ export async function download(
     headers: options.headers,
   }).catch(() => undefined);
   const etag = headResponse?.headers.get("etag");
-  if (info.etag === etag && existsSync(filePath)) {
+  if (headResponse?.ok && etag && info.etag === etag && existsSync(filePath)) {
     // Already downloaded
     return;
-  }
-  if (typeof etag === "string") {
-    info.etag = etag;
   }
 
   const response = await sendFetch(url, { headers: options.headers });
@@ -34,6 +31,8 @@ export async function download(
 
   await writeStreamToFile(response.body as any, filePath);
 
+  // The validator belongs to the bytes from GET, which may differ from HEAD.
+  info.etag = response.headers.get("etag") ?? undefined;
   await writeFile(infoPath, JSON.stringify(info), "utf8");
 }
 
