@@ -32,7 +32,9 @@ describe("interrupted download", () => {
         res.destroy();
         return;
       }
-      if (etag) {
+      if (req.url === "/changed" && req.method === "GET") {
+        res.setHeader("etag", "v2");
+      } else if (etag) {
         res.setHeader("etag", etag);
       }
       res.setHeader("content-type", "application/gzip");
@@ -77,13 +79,16 @@ describe("interrupted download", () => {
     expect(JSON.parse(await readFile(filePath + ".json", "utf8"))).not.toHaveProperty("etag");
   });
 
-  it("skips GET when HEAD confirms the cached ETag", async () => {
+  it("stores the GET validator and skips GET when a later HEAD confirms it", async () => {
     interrupt = false;
     etag = "v1";
+    const changedURL = new URL("/changed", url).href;
     const filePath = resolve(tmpDir, "fresh.tar.gz");
-    await download(url, filePath);
+    await download(changedURL, filePath);
+    expect(JSON.parse(await readFile(filePath + ".json", "utf8"))).toEqual({ etag: "v2" });
+    etag = "v2";
     interrupt = true;
-    await download(url, filePath);
+    await download(changedURL, filePath);
     expect(await readFile(filePath)).toEqual(tarball);
   });
 
