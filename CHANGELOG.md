@@ -2,6 +2,28 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## v3.3.2
+
+[compare changes](https://github.com/unjs/giget/compare/v3.3.1...v3.3.2)
+
+### 🩹 Fixes
+
+- Keep cached tarball when a download fails mid-stream ([#288](https://github.com/unjs/giget/pull/288))
+- **github:** Use token auth scheme for PATs on tarball downloads ([#284](https://github.com/unjs/giget/pull/284))
+- **http:** Derive the template name from a digest of the whole URL ([#279](https://github.com/unjs/giget/pull/279))
+
+### 🏡 Chore
+
+- Update deps ([39d4c03](https://github.com/unjs/giget/commit/39d4c03))
+- Update deps ([ebe8e0d](https://github.com/unjs/giget/commit/ebe8e0d))
+
+### ❤️ Contributors
+
+- Pooya Parsa ([@pi0](https://github.com/pi0))
+- Mochammad Fadhlan Al-Ghiffari ([@MFA-G](https://github.com/MFA-G))
+- Hylin <linhongyu510@gmail.com>
+- Raphael Fakhri <rjf11@mail.aub.edu>
+
 ## v3.3.1
 
 [compare changes](https://github.com/unjs/giget/compare/v3.3.0...v3.3.1)

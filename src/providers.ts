@@ -1,7 +1,16 @@
+import { createHash } from "node:crypto";
 import { basename } from "pathe";
 import type { TemplateInfo, TemplateProvider } from "./types.ts";
 import { debug, parseGitURI, sendFetch } from "./_utils.ts";
 import { git } from "./git.ts";
+
+// The name is used as the cache directory for the downloaded tarball, so it has
+// to distinguish two URLs that share a basename (e.g. `a.com/x/tpl.tar.gz` and
+// `b.com/y/tpl.tar.gz`). Hex digits survive the `[^\da-z-]` sanitization applied
+// to `name` in `downloadTemplate`.
+function _urlDigest(url: string): string {
+  return createHash("sha256").update(url).digest("hex").slice(0, 8);
+}
 
 export const http: TemplateProvider = async (input, options) => {
   if (input.endsWith(".json")) {
@@ -32,7 +41,7 @@ export const http: TemplateProvider = async (input, options) => {
   }
 
   return {
-    name: `${name}-${url.href.slice(0, 8)}`,
+    name: `${name}-${_urlDigest(url.href)}`,
     version: "",
     subdir: "",
     tar: url.href,
@@ -57,6 +66,17 @@ const _httpJSON: TemplateProvider = async (input, options) => {
   return info;
 };
 
+// Personal access tokens (classic `ghp_…` and fine-grained `github_pat_…`)
+// require the `token` auth scheme on the GitHub tarball endpoint; `Bearer`
+// returns 401 on the 302 redirect to codeload.github.com. OAuth / App tokens
+// (`gho_`, `ghs_`, `ghu_`) and JWTs still use `Bearer`.
+// https://github.com/unjs/giget/issues/263
+function githubAuthHeader(auth: string | undefined): string | undefined {
+  if (!auth) return undefined;
+  const scheme = /^(ghp_|github_pat_)/.test(auth) ? "token" : "Bearer";
+  return `${scheme} ${auth}`;
+}
+
 export const github: TemplateProvider = (input, options) => {
   const parsed = parseGitURI(input);
 
@@ -69,7 +89,7 @@ export const github: TemplateProvider = (input, options) => {
     version: parsed.ref,
     subdir: parsed.subdir,
     headers: {
-      Authorization: options.auth ? `Bearer ${options.auth}` : undefined,
+      Authorization: githubAuthHeader(options.auth),
       Accept: "application/vnd.github+json",
       "X-GitHub-Api-Version": "2022-11-28",
     },

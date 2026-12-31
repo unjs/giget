@@ -1,6 +1,41 @@
-import { expect, it, describe } from "vitest";
-import { gitlab } from "../src/providers.ts";
+import { expect, it, describe, vi } from "vitest";
+import { gitlab, github, http } from "../src/providers.ts";
 import type { TemplateInfo } from "../src/types.ts";
+
+// The `http` provider sends a best-effort HEAD request before deriving the
+// name. Stub it so the tests below stay offline and deterministic: a response
+// that is neither JSON nor carries a `content-disposition` filename leaves the
+// name derived from the URL, which is what is under test here.
+vi.mock("../src/_utils.ts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../src/_utils.ts")>()),
+  sendFetch: vi.fn(
+    async () => new Response("", { headers: { "content-type": "application/gzip" } }),
+  ),
+}));
+
+describe("http provider", () => {
+  const opts = { auth: "" };
+
+  it("derives distinct names for same-basename URLs on different hosts", async () => {
+    const a = (await http("https://a.example.com/x/template.tar.gz", opts)) as TemplateInfo;
+    const b = (await http("https://b.example.com/y/template.tar.gz", opts)) as TemplateInfo;
+    expect(a.name).not.toBe(b.name);
+  });
+
+  it("derives distinct names for same-basename URLs on the same host", async () => {
+    const a = (await http("https://example.com/x/template.tar.gz", opts)) as TemplateInfo;
+    const b = (await http("https://example.com/y/template.tar.gz", opts)) as TemplateInfo;
+    expect(a.name).not.toBe(b.name);
+  });
+
+  it("derives a stable, sanitization-safe name", async () => {
+    const first = (await http("https://example.com/x/template.tar.gz", opts)) as TemplateInfo;
+    const second = (await http("https://example.com/x/template.tar.gz", opts)) as TemplateInfo;
+    expect(first.name).toBe(second.name);
+    // `downloadTemplate` strips anything outside `[\da-z-]` from the name.
+    expect(first.name.replace("template.tar.gz-", "")).toMatch(/^[\da-f]{8}$/);
+  });
+});
 
 describe("gitlab provider", () => {
   const opts = { auth: "" };
@@ -60,5 +95,42 @@ describe("gitlab provider", () => {
         process.env.GIGET_GITLAB_URL = prev;
       }
     }
+  });
+});
+
+describe("github provider", () => {
+  it("uses token scheme for classic PATs (ghp_)", () => {
+    const result = github("org/repo", { auth: "ghp_abc123" }) as TemplateInfo;
+    expect(result.headers?.Authorization).toBe("token ghp_abc123");
+  });
+
+  it("uses token scheme for fine-grained PATs (github_pat_)", () => {
+    const result = github("org/repo", { auth: "github_pat_xyz789" }) as TemplateInfo;
+    expect(result.headers?.Authorization).toBe("token github_pat_xyz789");
+  });
+
+  it("uses Bearer for OAuth tokens (gho_)", () => {
+    const result = github("org/repo", { auth: "gho_oauth123" }) as TemplateInfo;
+    expect(result.headers?.Authorization).toBe("Bearer gho_oauth123");
+  });
+
+  it("uses Bearer for App tokens (ghs_)", () => {
+    const result = github("org/repo", { auth: "ghs_app456" }) as TemplateInfo;
+    expect(result.headers?.Authorization).toBe("Bearer ghs_app456");
+  });
+
+  it("uses Bearer for JWTs (eyJ)", () => {
+    const result = github("org/repo", { auth: "eyJ.payload.sig" }) as TemplateInfo;
+    expect(result.headers?.Authorization).toBe("Bearer eyJ.payload.sig");
+  });
+
+  it("omits Authorization when no auth", () => {
+    const result = github("org/repo", { auth: "" }) as TemplateInfo;
+    expect(result.headers?.Authorization).toBeUndefined();
+  });
+
+  it("builds correct tarball URL", () => {
+    const result = github("org/repo#v1.0", { auth: "" }) as TemplateInfo;
+    expect(result.tar).toBe("https://api.github.com/repos/org/repo/tarball/v1.0");
   });
 });
