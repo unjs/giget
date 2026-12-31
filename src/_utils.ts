@@ -52,9 +52,9 @@ export async function writeStreamToFile(stream: NodeJS.ReadableStream, filePath:
   }
 }
 
-const inputRegex = /^(?<repo>[-\w.]+\/[-\w.]+)(?<subdir>[^#]+)?(?<ref>#[-\w./@]+)?/;
+const inputRegex = /^(?<repo>[-\w.]+\/[-\w.]+)(?<subdir>[^#]+)?(?<ref>#[-\w./@+]+)?/;
 const expandedInputRegex =
-  /^(?<repo>[-\w.]+(?:\/[-\w.]+)+?)(?:::(?<subdir>[^#]*))?(?<ref>#[-\w./@]+)?$/;
+  /^(?<repo>[-\w.]+(?:\/[-\w.]+)+?)(?:::(?<subdir>[^#]*))?(?<ref>#[-\w./@+]+)?$/;
 
 export function parseGitURI(
   input: string,

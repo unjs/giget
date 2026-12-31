@@ -16,6 +16,9 @@ describe("parseGitURI", () => {
       input: "my-org/my-repo#fix/MY-123",
       output: { repo: "my-org/my-repo", ref: "fix/MY-123" },
     },
+    // a "+" is valid in a git ref, e.g. a semver tag with build metadata
+    { input: "org/repo#v1.0.0+build", output: { ref: "v1.0.0+build" } },
+    { input: "org/repo#feature+fix", output: { ref: "feature+fix" } },
   ];
 
   for (const test of tests) {
@@ -58,6 +61,14 @@ describe("parseGitURI with :: subdir delimiter", () => {
     {
       input: "group/subgroup/project::",
       output: { repo: "group/subgroup/project", subdir: "/" },
+    },
+    {
+      input: "group/subgroup/project::src/template#v1.0.0+build",
+      output: {
+        repo: "group/subgroup/project",
+        subdir: "/src/template",
+        ref: "v1.0.0+build",
+      },
     },
   ];
 
